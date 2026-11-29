@@ -653,7 +653,7 @@ class _SearchScreenState extends State<SearchScreen> {
         try {
           final trackId = item['id'].toString();
           // Получаем прямую ссылку на скачивание/прослушивание
-          final downloadInfo = await _ym.tracks.getDownloadInfo(trackId);
+          final downloadInfo = await _ym.tracks.getTrackDownloadInfo(trackId);
           
           if (downloadInfo != null && downloadInfo['directLink'] != null) {
             final artists = item['artists']?.map((a) => a['name']).join(', ') ?? 'Неизвестный исполнитель';
