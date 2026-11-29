@@ -55,7 +55,7 @@ class _MainScreenState extends State<MainScreen> {
   final AudioPlayer _player = AudioPlayer();
   int _currentIndex = 0;
   late PageController _pageController;
-  String? _yandexToken;
+  String _yandexToken = 'y0__wgBEOv7uJoIGN74BiDSwLSGGjDthviACGupLZ58iuCjvS5R48MW9J-3v-jy';
   Track? _currentTrack;
   bool _isLoadingTrack = false;
 
@@ -112,17 +112,8 @@ class _MainScreenState extends State<MainScreen> {
                 HomeScreen(onPlay: _playTrack),
                 const BrowseScreen(),
                 LibraryScreen(onPlay: _playTrack),
-                const FavoritesScreen(),
-                _yandexToken == null
-                    ? YandexAuthScreen(
-                        onTokenReceived: (token) {
-                          setState(() => _yandexToken = token);
-                        },
-                      )
-                    : SearchScreen(
-                        onPlay: _playTrack,
-                        yandexToken: _yandexToken!,
-                      ),
+                const FavoritesScreen()
+                SearchScreen(onPlay: _playTrack, yandexToken: _yandexToken),
               ],
             ),
           ),
