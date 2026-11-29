@@ -650,32 +650,35 @@ class _SearchScreenState extends State<SearchScreen> {
       List<Track> foundTracks = [];
 
       for (var item in results) {
-        try {
-          final trackId = item['id'].toString();
-          // Получаем прямую ссылку на скачивание/прослушивание
-          final downloadInfo = await _ym.tracks.getTrackDownloadInfo(trackId);
-          
-          if (downloadInfo != null && downloadInfo['directLink'] != null) {
-            final artists = item['artists']?.map((a) => a['name']).join(', ') ?? 'Неизвестный исполнитель';
-            
-            // Формируем ссылку на обложку (Яндекс отдает её в специальном формате)
-            String coverUrl = '';
-            if (item['coverUri'] != null) {
-               coverUrl = 'https://' + item['coverUri'].toString().replaceAll('%%', '400x400');
-            }
+    try {
+  final trackId = item['id'].toString();
+  
+  // Получаем прямую ссылку на скачивание/прослушивание
+  final downloadInfoList = await _ym.tracks.getTrackDownloadInfo(trackId);
+  
+  // Берем первую доступную ссылку из списка
+  final directLink = downloadInfoList.isNotEmpty ? downloadInfoList.first.directLink : null;
 
-            foundTracks.add(Track(
-              title: item['title'] ?? 'Без названия',
-              artist: artists,
-              thumbnail: coverUrl,
-              streamUrl: downloadInfo['directLink'].toString(), // Ссылка на MP3
-              duration: Duration(milliseconds: item['durationMs'] ?? 0),
-            ));
-          }
-        } catch (e) {
-          debugPrint('Ошибка получения ссылки для трека: $e');
-        }
-      }
+  if (directLink != null) {
+    final artists = item['artists']?.map((a) => a['name']).join(', ') ?? 'Неизвестный исполнитель';
+    
+    // Формируем ссылку на обложку (Яндекс отдает её в специальном формате)
+    String coverUrl = '';
+    if (item['coverUri'] != null) {
+       coverUrl = 'https://' + item['coverUri'].toString().replaceAll('%%', '400x400');
+    }
+
+    foundTracks.add(Track(
+      title: item['title'] ?? 'Без названия',
+      artist: artists,
+      thumbnail: coverUrl,
+      streamUrl: directLink, // Ссылка на MP3
+      duration: Duration(milliseconds: item['durationMs'] ?? 0),
+    ));
+  }
+} catch (e) {
+  debugPrint('Ошибка получения ссылки для трека: $e');
+    }
 
       setState(() {
         _results = foundTracks;
