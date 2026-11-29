@@ -272,6 +272,15 @@ class _YandexAuthScreenState extends State<YandexAuthScreen> {
 }
 
 // --- ПОИСК ---
+class SearchScreen extends StatefulWidget {
+  final Function(Track) onPlay;
+  final String yandexToken;
+  const SearchScreen({super.key, required this.onPlay, required this.yandexToken});
+
+  @override
+  State<SearchScreen> createState() => _SearchScreenState();
+}
+
 class _SearchScreenState extends State<SearchScreen> {
   final TextEditingController _controller = TextEditingController();
   late final YandexMusic _ym;
