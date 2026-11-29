@@ -102,13 +102,13 @@ class _MainScreenState extends State<MainScreen> {
     return Scaffold(
       extendBody: true,
       body: Stack(
-        children: [
-          const AppBackground(),
-          Positioned.fill(
-            child: PageView(
-              controller: _pageController,
-              onPageChanged: (index) => setState(() => _currentIndex = index),
-              children: [
+children: [
+  HomeScreen(onPlay: _playTrack),
+  const BrowseScreen(),
+  LibraryScreen(onPlay: _playTrack),
+  const FavoritesScreen(),
+  SearchScreen(onPlay: _playTrack, yandexToken: _yandexToken),
+],
                 HomeScreen(onPlay: _playTrack),
                 const BrowseScreen(),
                 LibraryScreen(onPlay: _playTrack),
