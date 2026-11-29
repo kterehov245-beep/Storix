@@ -3,9 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:glass_liquid_navbar/glass_liquid_navbar.dart';
 import 'package:yandex_music/yandex_music.dart';
-
-import 'glass.dart';
-import 'yandex_auth_screen.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 // --- МОДЕЛЬ ---
 class Track {
@@ -22,6 +20,28 @@ class Track {
     required this.streamUrl,
     required this.duration,
   });
+}
+
+void main() {
+  runApp(const MyMusicApp());
+}
+
+class MyMusicApp extends StatelessWidget {
+  const MyMusicApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Storix',
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF0F0C1B),
+      ),
+      home: const MainScreen(),
+    );
+  }
 }
 
 // --- ГЛАВНЫЙ ЭКРАН ---
@@ -93,7 +113,6 @@ class _MainScreenState extends State<MainScreen> {
                 const BrowseScreen(),
                 LibraryScreen(onPlay: _playTrack),
                 const FavoritesScreen(),
-                // Экран поиска с проверкой токена
                 _yandexToken == null
                     ? YandexAuthScreen(
                         onTokenReceived: (token) {
@@ -131,7 +150,9 @@ class _MainScreenState extends State<MainScreen> {
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(12),
-                            child: Image.network(_currentTrack!.thumbnail, width: 45, height: 45, fit: BoxFit.cover, errorBuilder: (c, e, s) => Container(color: Colors.grey, width: 45, height: 45)),
+                            child: _currentTrack!.thumbnail.isNotEmpty
+                                ? Image.network(_currentTrack!.thumbnail, width: 45, height: 45, fit: BoxFit.cover, errorBuilder: (c, e, s) => Container(color: Colors.grey, width: 45, height: 45))
+                                : Container(color: Colors.grey, width: 45, height: 45, child: const Icon(Icons.music_note)),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -201,42 +222,56 @@ class AppBackground extends StatelessWidget {
   }
 }
 
-// --- ЗАГЛУШКИ (Главная, Обзор, Библиотека, Избранное) ---
-class HomeScreen extends StatelessWidget {
-  final Function(Track) onPlay;
-  const HomeScreen({super.key, required this.onPlay});
+// --- ЭКРАН АВТОРИЗАЦИИ ---
+class YandexAuthScreen extends StatefulWidget {
+  final Function(String token) onTokenReceived;
+  const YandexAuthScreen({super.key, required this.onTokenReceived});
+
+  @override
+  State<YandexAuthScreen> createState() => _YandexAuthScreenState();
+}
+
+class _YandexAuthScreenState extends State<YandexAuthScreen> {
+  late final WebViewController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onUrlChange: (UrlChange change) {
+            final url = change.url;
+            if (url != null && url.contains('access_token=')) {
+              final token = Uri.parse(url).fragment.split('access_token=')[1].split('&')[0];
+              widget.onTokenReceived(token);
+            }
+          },
+        ),
+      )
+      ..loadRequest(Uri.parse(
+        'https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d',
+      ));
+  }
+
   @override
   Widget build(BuildContext context) {
-    return const SafeArea(bottom: false, child: Center(child: Text('Главная (в разработке)', style: TextStyle(color: Colors.white54))));
+    return SafeArea(
+      child: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.all(20.0),
+            child: Text('Вход в Яндекс.Музыку', style: TextStyle(fontSize: 20, color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+          Expanded(child: WebViewWidget(controller: _controller)),
+        ],
+      ),
+    );
   }
 }
 
-class BrowseScreen extends StatelessWidget {
-  const BrowseScreen({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return const SafeArea(bottom: false, child: Center(child: Text('Обзор (в разработке)', style: TextStyle(color: Colors.white54))));
-  }
-}
-
-class LibraryScreen extends StatelessWidget {
-  final Function(Track) onPlay;
-  const LibraryScreen({super.key, required this.onPlay});
-  @override
-  Widget build(BuildContext context) {
-    return const SafeArea(bottom: false, child: Center(child: Text('Библиотека (в разработке)', style: TextStyle(color: Colors.white54))));
-  }
-}
-
-class FavoritesScreen extends StatelessWidget {
-  const FavoritesScreen({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return const SafeArea(bottom: false, child: Center(child: Text('Избранное (в разработке)', style: TextStyle(color: Colors.white54))));
-  }
-}
-
-// --- ПОИСК ЯНДЕКС.МУЗЫКА ---
+// --- ПОИСК ---
 class SearchScreen extends StatefulWidget {
   final Function(Track) onPlay;
   final String yandexToken;
@@ -263,30 +298,35 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() { _isLoading = true; _results = []; });
 
     try {
-      final searchResult = await _ym.search.tracks(query);
-      final results = searchResult.tracks?.results ?? [];
+      final searchResult = await _ym.search.tracks(query, 0);
+      final List results = searchResult['results'] ?? [];
 
       List<Track> foundTracks = [];
 
-      for (var track in results) {
+      for (var item in results) {
         try {
-          // Получаем ссылку на трек
-          final downloadInfo = await _ym.tracks.getDownloadInfo(track.id);
+          final trackId = item['id'].toString();
+          final downloadInfo = await _ym.tracks.getTrackDownloadInfo(trackId);
           
-          if (downloadInfo.directLink != null) {
+          if (downloadInfo != null && downloadInfo['directLink'] != null) {
+            final artists = item['artists']?.map((a) => a['name']).join(', ') ?? 'Неизвестен';
+            String coverUrl = '';
+            if (item['coverUri'] != null) {
+               coverUrl = 'https://' + item['coverUri'].toString().replaceAll('%%', '400x400');
+            }
+
             foundTracks.add(Track(
-              title: track.title ?? 'Без названия',
-              artist: track.artists?.map((a) => a.name).join(', ') ?? 'Неизвестен',
-              thumbnail: track.coverUri != null ? 'https://${track.coverUri!.replaceAll('%%', '400x400')}' : '',
-              streamUrl: downloadInfo.directLink!,
-              duration: Duration(milliseconds: track.durationMs ?? 0),
+              title: item['title'] ?? 'Без названия',
+              artist: artists,
+              thumbnail: coverUrl,
+              streamUrl: downloadInfo['directLink'].toString(),
+              duration: Duration(milliseconds: item['durationMs'] ?? 0),
             ));
           }
         } catch (e) {
           debugPrint('Ошибка трека: $e');
         }
       }
-
       setState(() => _results = foundTracks);
     } catch (e) {
       debugPrint('Ошибка поиска: $e');
@@ -332,7 +372,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     leading: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: track.thumbnail.isNotEmpty
-                          ? Image.network(track.thumbnail, width: 50, height: 50, fit: BoxFit.cover, errorBuilder: (c, e, s) => Container(color: Colors.grey, width: 50, height: 50))
+                          ? Image.network(track.thumbnail, width: 50, height: 50, fit: BoxFit.cover, errorBuilder: (c, e, s) => Container(color: Colors.grey, width: 50, height: 50, child: const Icon(Icons.music_note)))
                           : Container(color: Colors.grey, width: 50, height: 50, child: const Icon(Icons.music_note)),
                     ),
                     title: Text(track.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -349,6 +389,41 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       ),
     );
+  }
+}
+
+// --- ЗАГЛУШКИ ---
+class HomeScreen extends StatelessWidget {
+  final Function(Track) onPlay;
+  const HomeScreen({super.key, required this.onPlay});
+  @override
+  Widget build(BuildContext context) {
+    return const SafeArea(bottom: false, child: Center(child: Text('Главная (в разработке)', style: TextStyle(color: Colors.white54))));
+  }
+}
+
+class BrowseScreen extends StatelessWidget {
+  const BrowseScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return const SafeArea(bottom: false, child: Center(child: Text('Обзор (в разработке)', style: TextStyle(color: Colors.white54))));
+  }
+}
+
+class LibraryScreen extends StatelessWidget {
+  final Function(Track) onPlay;
+  const LibraryScreen({super.key, required this.onPlay});
+  @override
+  Widget build(BuildContext context) {
+    return const SafeArea(bottom: false, child: Center(child: Text('Библиотека (в разработке)', style: TextStyle(color: Colors.white54))));
+  }
+}
+
+class FavoritesScreen extends StatelessWidget {
+  const FavoritesScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return const SafeArea(bottom: false, child: Center(child: Text('Избранное (в разработке)', style: TextStyle(color: Colors.white54))));
   }
 }
 
@@ -369,7 +444,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          Image.network(widget.track.thumbnail, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: Colors.black)),
+          widget.track.thumbnail.isNotEmpty 
+              ? Image.network(widget.track.thumbnail, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: Colors.black))
+              : Container(color: Colors.black),
           BackdropFilter(filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30), child: Container(color: Colors.black.withOpacity(0.6))),
           SafeArea(
             child: Column(
@@ -384,8 +461,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(24),
                     boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.5), blurRadius: 30, offset: const Offset(0, 10))],
-                    image: DecorationImage(image: NetworkImage(widget.track.thumbnail), fit: BoxFit.cover),
+                    image: widget.track.thumbnail.isNotEmpty ? DecorationImage(image: NetworkImage(widget.track.thumbnail), fit: BoxFit.cover) : null,
                   ),
+                  child: widget.track.thumbnail.isEmpty ? const Icon(Icons.music_note, size: 100, color: Colors.white30) : null,
                 ),
                 const SizedBox(height: 40),
                 Padding(
