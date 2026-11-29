@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:glass_liquid_navbar/glass_liquid_navbar.dart';
 import 'package:yandex_music/yandex_music.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 // --- МОДЕЛЬ ---
 class Track {
@@ -55,7 +54,10 @@ class _MainScreenState extends State<MainScreen> {
   final AudioPlayer _player = AudioPlayer();
   int _currentIndex = 0;
   late PageController _pageController;
+  
+  // ТВОЙ ТОКЕН ЗДЕСЬ
   String _yandexToken = 'y0__wgBEOv7uJoIGN74BiDSwLSGGjDthviACGupLZ58iuCjvS5R48MW9J-3v-jy';
+  
   Track? _currentTrack;
   bool _isLoadingTrack = false;
 
@@ -79,13 +81,8 @@ class _MainScreenState extends State<MainScreen> {
     });
 
     try {
-      if (track.streamUrl.startsWith('http')) {
-        await _player.setUrl(track.streamUrl);
-        _player.play();
-      } else {
-        await _player.setFilePath(track.streamUrl);
-        _player.play();
-      }
+      await _player.setUrl(track.streamUrl);
+      _player.play();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -102,17 +99,17 @@ class _MainScreenState extends State<MainScreen> {
     return Scaffold(
       extendBody: true,
       body: Stack(
-children: [
-  HomeScreen(onPlay: _playTrack),
-  const BrowseScreen(),
-  LibraryScreen(onPlay: _playTrack),
-  const FavoritesScreen(),
-  SearchScreen(onPlay: _playTrack, yandexToken: _yandexToken),
-],
+        children: [
+          const AppBackground(),
+          Positioned.fill(
+            child: PageView(
+              controller: _pageController,
+              onPageChanged: (index) => setState(() => _currentIndex = index),
+              children: [
                 HomeScreen(onPlay: _playTrack),
                 const BrowseScreen(),
                 LibraryScreen(onPlay: _playTrack),
-                const FavoritesScreen()
+                const FavoritesScreen(),
                 SearchScreen(onPlay: _playTrack, yandexToken: _yandexToken),
               ],
             ),
@@ -213,49 +210,262 @@ class AppBackground extends StatelessWidget {
   }
 }
 
-// --- ЭКРАН АВТОРИЗАЦИИ ---
-class YandexAuthScreen extends StatefulWidget {
-  final Function(String token) onTokenReceived;
-  const YandexAuthScreen({super.key, required this.onTokenReceived});
-
-  @override
-  State<YandexAuthScreen> createState() => _YandexAuthScreenState();
-}
-
-class _YandexAuthScreenState extends State<YandexAuthScreen> {
-  late final WebViewController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onUrlChange: (UrlChange change) {
-            final url = change.url;
-            if (url != null && url.contains('access_token=')) {
-              final token = Uri.parse(url).fragment.split('access_token=')[1].split('&')[0];
-              widget.onTokenReceived(token);
-            }
-          },
-        ),
-      )
-      ..loadRequest(Uri.parse(
-        'https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d',
-      ));
-  }
+// --- ГЛАВНАЯ ---
+class HomeScreen extends StatelessWidget {
+  final Function(Track) onPlay;
+  const HomeScreen({super.key, required this.onPlay});
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: Column(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 180),
         children: [
           const Padding(
             padding: EdgeInsets.all(20.0),
-            child: Text('Вход в Яндекс.Музыку', style: TextStyle(fontSize: 20, color: Colors.white, fontWeight: FontWeight.bold)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.waves_rounded, color: Colors.white, size: 35),
+                    SizedBox(width: 10),
+                    Text('Storix', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Colors.white)),
+                  ],
+                ),
+                SizedBox(height: 20),
+                Text('Добрый вечер', style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white)),
+                SizedBox(height: 8),
+                Text('Импорт и действия', style: TextStyle(fontSize: 14, color: Colors.white54)),
+              ],
+            ),
           ),
-          Expanded(child: WebViewWidget(controller: _controller)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20.0),
+            child: Container(
+              height: 140,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF4facfe), Color(0xFFb06ab3)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: Stack(
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.all(20.0),
+                    child: Text('Storix Wave', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white)),
+                  ),
+                  Positioned(
+                    right: 16,
+                    bottom: 16,
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), shape: BoxShape.circle),
+                      child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 36),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                _buildFilterChip('Все площадки', isActive: true),
+                _buildFilterChip('Музыка'),
+                _buildFilterChip('Плейлисты'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                childAspectRatio: 2.2,
+              ),
+              itemCount: 4,
+              itemBuilder: (context, index) {
+                return Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 60,
+                        decoration: const BoxDecoration(
+                          borderRadius: BorderRadius.only(topLeft: Radius.circular(12), bottomLeft: Radius.circular(12)),
+                          color: Colors.grey,
+                        ),
+                        child: const Icon(Icons.music_note, color: Colors.white54),
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text('Название\nтрека', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChip(String text, {bool isActive = false}) {
+    return Container(
+      margin: const EdgeInsets.only(right: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: isActive ? Colors.blueAccent : Colors.white.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(color: isActive ? Colors.white : Colors.white70, fontWeight: isActive ? FontWeight.bold : FontWeight.normal),
+      ),
+    );
+  }
+}
+
+// --- ОБЗОР ---
+class BrowseScreen extends StatelessWidget {
+  const BrowseScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.all(20.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Обзор', style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white)),
+            const SizedBox(height: 20),
+            Expanded(
+              child: GridView.builder(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 1.6,
+                ),
+                itemCount: 6,
+                itemBuilder: (context, index) {
+                  final colors = [
+                    [Colors.amber, Colors.orange], [Colors.purpleAccent, Colors.deepPurple], [Colors.blueGrey, Colors.grey],
+                    [Colors.lightGreen, Colors.green], [Colors.redAccent, Colors.red], [Colors.lightBlue, Colors.blue],
+                  ];
+                  final titles = ['В дороге', 'Вечеринка', 'Грустная', 'Заряд энергии', 'Романтика', 'Сон'];
+                  return Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: LinearGradient(colors: colors[index % colors.length], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                    ),
+                    padding: const EdgeInsets.all(12),
+                    alignment: Alignment.centerLeft,
+                    child: Text(titles[index % titles.length], style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// --- БИБЛИОТЕКА ---
+class LibraryScreen extends StatelessWidget {
+  final Function(Track) onPlay;
+  const LibraryScreen({super.key, required this.onPlay});
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 180),
+        children: [
+          const Padding(
+            padding: EdgeInsets.all(20.0),
+            child: Text('Библиотека', style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white)),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  Text('ВАШ ОПЫТ ПРОСЛУШИВАНИЯ', style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.bold)),
+                  SizedBox(height: 20),
+                  Text('19 МИНУТ', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
+                  SizedBox(height: 10),
+                  Text('КИРИЛЛ\n12 прослушиваний', style: TextStyle(color: Colors.white, fontSize: 12)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// --- ИЗБРАННОЕ ---
+class FavoritesScreen extends StatelessWidget {
+  const FavoritesScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 180),
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(20.0),
+            child: Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                gradient: const LinearGradient(colors: [Color(0xFF2b1055), Color(0xFF7597de)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Любимое', style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: Colors.white)),
+                  const SizedBox(height: 10),
+                  const Text('05 треков', style: TextStyle(fontSize: 18, color: Colors.white70)),
+                  const SizedBox(height: 20),
+                  ElevatedButton.icon(
+                    onPressed: () {},
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text('Играть'),
+                    style: ElevatedButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
+                  )
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -297,11 +507,8 @@ class _SearchScreenState extends State<SearchScreen> {
       for (var item in results) {
         try {
           final trackId = item['id'].toString();
-          
-          // Получаем список объектов с информацией о скачивании
           final downloadInfoList = await _ym.tracks.getTrackDownloadInfo(trackId);
           
-          // Проверяем, что список не пустой и берем первый объект
           if (downloadInfoList != null && downloadInfoList.isNotEmpty) {
             final downloadInfo = downloadInfoList.first;
             final directLink = downloadInfo.directLink;
@@ -317,7 +524,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 title: item['title'] ?? 'Без названия',
                 artist: artists,
                 thumbnail: coverUrl,
-                streamUrl: directLink, // Берем прямую ссылку
+                streamUrl: directLink,
                 duration: Duration(milliseconds: item['durationMs'] ?? 0),
               ));
             }
@@ -388,40 +595,6 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       ),
     );
-  }
-}
-// --- ЗАГЛУШКИ ---
-class HomeScreen extends StatelessWidget {
-  final Function(Track) onPlay;
-  const HomeScreen({super.key, required this.onPlay});
-  @override
-  Widget build(BuildContext context) {
-    return const SafeArea(bottom: false, child: Center(child: Text('Главная (в разработке)', style: TextStyle(color: Colors.white54))));
-  }
-}
-
-class BrowseScreen extends StatelessWidget {
-  const BrowseScreen({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return const SafeArea(bottom: false, child: Center(child: Text('Обзор (в разработке)', style: TextStyle(color: Colors.white54))));
-  }
-}
-
-class LibraryScreen extends StatelessWidget {
-  final Function(Track) onPlay;
-  const LibraryScreen({super.key, required this.onPlay});
-  @override
-  Widget build(BuildContext context) {
-    return const SafeArea(bottom: false, child: Center(child: Text('Библиотека (в разработке)', style: TextStyle(color: Colors.white54))));
-  }
-}
-
-class FavoritesScreen extends StatelessWidget {
-  const FavoritesScreen({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return const SafeArea(bottom: false, child: Center(child: Text('Избранное (в разработке)', style: TextStyle(color: Colors.white54))));
   }
 }
 
