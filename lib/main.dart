@@ -272,15 +272,6 @@ class _YandexAuthScreenState extends State<YandexAuthScreen> {
 }
 
 // --- ПОИСК ---
-class SearchScreen extends StatefulWidget {
-  final Function(Track) onPlay;
-  final String yandexToken;
-  const SearchScreen({super.key, required this.onPlay, required this.yandexToken});
-
-  @override
-  State<SearchScreen> createState() => _SearchScreenState();
-}
-
 class _SearchScreenState extends State<SearchScreen> {
   final TextEditingController _controller = TextEditingController();
   late final YandexMusic _ym;
@@ -306,22 +297,30 @@ class _SearchScreenState extends State<SearchScreen> {
       for (var item in results) {
         try {
           final trackId = item['id'].toString();
-          final downloadInfo = await _ym.tracks.getTrackDownloadInfo(trackId);
           
-          if (downloadInfo != null && downloadInfo['directLink'] != null) {
-            final artists = item['artists']?.map((a) => a['name']).join(', ') ?? 'Неизвестен';
-            String coverUrl = '';
-            if (item['coverUri'] != null) {
-               coverUrl = 'https://' + item['coverUri'].toString().replaceAll('%%', '400x400');
-            }
+          // Получаем список объектов с информацией о скачивании
+          final downloadInfoList = await _ym.tracks.getTrackDownloadInfo(trackId);
+          
+          // Проверяем, что список не пустой и берем первый объект
+          if (downloadInfoList != null && downloadInfoList.isNotEmpty) {
+            final downloadInfo = downloadInfoList.first;
+            final directLink = downloadInfo.directLink;
+            
+            if (directLink != null) {
+              final artists = item['artists']?.map((a) => a['name']).join(', ') ?? 'Неизвестен';
+              String coverUrl = '';
+              if (item['coverUri'] != null) {
+                 coverUrl = 'https://' + item['coverUri'].toString().replaceAll('%%', '400x400');
+              }
 
-            foundTracks.add(Track(
-              title: item['title'] ?? 'Без названия',
-              artist: artists,
-              thumbnail: coverUrl,
-              streamUrl: downloadInfo['directLink'].toString(),
-              duration: Duration(milliseconds: item['durationMs'] ?? 0),
-            ));
+              foundTracks.add(Track(
+                title: item['title'] ?? 'Без названия',
+                artist: artists,
+                thumbnail: coverUrl,
+                streamUrl: directLink, // Берем прямую ссылку
+                duration: Duration(milliseconds: item['durationMs'] ?? 0),
+              ));
+            }
           }
         } catch (e) {
           debugPrint('Ошибка трека: $e');
@@ -391,7 +390,6 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 }
-
 // --- ЗАГЛУШКИ ---
 class HomeScreen extends StatelessWidget {
   final Function(Track) onPlay;
