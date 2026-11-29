@@ -10,7 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.2
-  yandex_music: ^1.2.2
+  yandex_music: ^0.0.3
   webview_flutter: ^4.7.0
   just_audio: ^0.9.36
   file_picker: ^10.3.8
