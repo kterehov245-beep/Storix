@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart'; // <- ВОТ ЭТОТ ИМПОРТ БЫЛ ПРОПУЩЕН
+import 'package:webview_flutter/webview_flutter.dart';
 
 class YandexAuthScreen extends StatefulWidget {
   final Function(String token) onTokenReceived;
