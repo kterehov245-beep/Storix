@@ -644,7 +644,7 @@ class _SearchScreenState extends State<SearchScreen> {
       debugPrint('--- НАЧАЛО ПОИСКА В ЯНДЕКСЕ: $query ---');
       
       // Ищем треки (0 - это страница/смещение)
-      final searchResult = await _ym.search.tracks(query, 0);
+      final searchResult = await _ym.search.tracks(query);
       final List results = searchResult['results'] ?? [];
 
       List<Track> foundTracks = [];
