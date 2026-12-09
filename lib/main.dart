@@ -6,6 +6,7 @@ import 'package:yandex_music/yandex_music.dart';
 
 // --- МОДЕЛЬ ---
 class Track {
+  final String id; // Добавили ID, чтобы запрашивать ссылку при нажатии Play
   final String title;
   final String artist;
   final String thumbnail;
@@ -13,6 +14,7 @@ class Track {
   final Duration duration;
 
   Track({
+    required this.id,
     required this.title,
     required this.artist,
     required this.thumbnail,
@@ -55,7 +57,7 @@ class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
   late PageController _pageController;
   
-  // ТВОЙ ТОКЕН ЗДЕСЬ
+  // ТВОЙ ТОКЕН ЗДЕСЬ (ОБЯЗАТЕЛЬНО ОБНОВИ ЕГО, ЕСЛИ ОН СТАРЫЙ)
   String _yandexToken = 'y0__wgBEOv7uJoIGN74BiDSwLSGGjDthviACGupLZ58iuCjvS5R48MW9J-3v-jy';
   
   Track? _currentTrack;
@@ -81,7 +83,22 @@ class _MainScreenState extends State<MainScreen> {
     });
 
     try {
-      await _player.setUrl(track.streamUrl);
+      String streamUrl = track.streamUrl;
+      
+      // Если ссылки на трек еще нет, получаем её прямо сейчас
+      if (streamUrl.isEmpty) {
+        final ym = YandexMusic(token: _yandexToken);
+        final downloadInfoList = await ym.tracks.getTrackDownloadInfo(track.id);
+        if (downloadInfoList != null && downloadInfoList.isNotEmpty) {
+          streamUrl = downloadInfoList.first.directLink ?? '';
+        }
+      }
+
+      if (streamUrl.isEmpty) {
+        throw Exception('Не удалось получить ссылку на трек');
+      }
+
+      await _player.setUrl(streamUrl);
       _player.play();
     } catch (e) {
       if (mounted) {
@@ -499,45 +516,40 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() { _isLoading = true; _results = []; });
 
     try {
+      // Ищем треки
       final searchResult = await _ym.search.tracks(query, 0);
-      final List results = searchResult['results'] ?? [];
+      final results = searchResult.tracks?.results ?? [];
 
       List<Track> foundTracks = [];
 
+      // Просто сохраняем информацию о треках. Ссылки скачаем только при нажатии Play!
       for (var item in results) {
-        try {
-          final trackId = item['id'].toString();
-          final downloadInfoList = await _ym.tracks.getTrackDownloadInfo(trackId);
-          
-          if (downloadInfoList != null && downloadInfoList.isNotEmpty) {
-            final downloadInfo = downloadInfoList.first;
-            final directLink = downloadInfo.directLink;
-            
-            if (directLink != null) {
-              final artists = item['artists']?.map((a) => a['name']).join(', ') ?? 'Неизвестен';
-              String coverUrl = '';
-              if (item['coverUri'] != null) {
-                 coverUrl = 'https://' + item['coverUri'].toString().replaceAll('%%', '400x400');
-              }
-
-              foundTracks.add(Track(
-                title: item['title'] ?? 'Без названия',
-                artist: artists,
-                thumbnail: coverUrl,
-                streamUrl: directLink,
-                duration: Duration(milliseconds: item['durationMs'] ?? 0),
-              ));
-            }
-          }
-        } catch (e) {
-          debugPrint('Ошибка трека: $e');
+        String coverUrl = '';
+        if (item.coverUri != null) {
+           coverUrl = 'https://' + item.coverUri!.replaceAll('%%', '400x400');
         }
+
+        foundTracks.add(Track(
+          id: item.id.toString(),
+          title: item.title,
+          artist: item.artists?.map((a) => a.name).join(', ') ?? 'Неизвестен',
+          thumbnail: coverUrl,
+          streamUrl: '', // Оставляем пустым
+          duration: Duration(milliseconds: item.durationMs ?? 0),
+        ));
       }
+      
       setState(() => _results = foundTracks);
     } catch (e) {
       debugPrint('Ошибка поиска: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка: $e'), backgroundColor: Colors.red));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Ошибка поиска. Возможно, токен Яндекс.Музыки устарел.\n$e'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 4),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
